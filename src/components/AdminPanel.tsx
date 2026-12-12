@@ -1,8 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
-  Eye,
-  EyeOff,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -17,13 +15,8 @@ import {
   deleteTestFromFirestore,
   publishTestToFirestore,
 } from '../services/firebase';
-import {
-  ADMIN_API_KEY_STORAGE_KEY,
-  getEnvGeminiApiKey,
-  processPaperWithGemini,
-  resolveGeminiApiKey,
-} from '../services/geminiClient';
-import { formatFileSize, readFileAsBase64 } from '../utils/fileHelpers';
+import { processPaperWithGemini } from '../services/geminiClient';
+import { formatFileSize, MAX_PAPER_UPLOAD_BYTES } from '../utils/fileHelpers';
 
 interface AdminPanelProps {
   firestoreTests: MockTest[];
@@ -39,15 +32,6 @@ export function AdminPanel({
   onStartTest,
 }: AdminPanelProps) {
   // Processor Form state
-  const hasEnvApiKey = Boolean(getEnvGeminiApiKey());
-  const [fallbackApiKey, setFallbackApiKey] = useState<string>(() => {
-    try {
-      return window.localStorage.getItem(ADMIN_API_KEY_STORAGE_KEY) ?? '';
-    } catch {
-      return '';
-    }
-  });
-  const [showApiKey, setShowApiKey] = useState(false);
   const [examTitle, setExamTitle] = useState('');
   const [board, setBoard] = useState<ExamBoard>('RSSB');
   const [timeMinutes, setTimeMinutes] = useState('60');
@@ -78,20 +62,6 @@ export function AdminPanel({
     return () => URL.revokeObjectURL(url);
   }, [answerKeyFile]);
 
-  const handleApiKeyChange = (value: string) => {
-    setFallbackApiKey(value);
-    try {
-      const trimmed = value.trim();
-      if (trimmed) {
-        window.localStorage.setItem(ADMIN_API_KEY_STORAGE_KEY, trimmed);
-      } else {
-        window.localStorage.removeItem(ADMIN_API_KEY_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage quota / privacy mode errors
-    }
-  };
-
   const handleProcessAndPublish = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -99,7 +69,6 @@ export function AdminPanel({
 
     const trimmedTitle = examTitle.trim();
     const parsedMinutes = Number(timeMinutes);
-    const activeApiKey = resolveGeminiApiKey(fallbackApiKey);
 
     if (!trimmedTitle) {
       setFormError('Please enter an Exam Title (e.g., "RSSB CET 2024 Shift 1").');
@@ -109,44 +78,29 @@ export function AdminPanel({
       setFormError('Please enter a valid time limit between 1 and 360 minutes.');
       return;
     }
-    if (!activeApiKey) {
-      setFormError(
-        'Please enter a Gemini API Key below (or configure VITE_GEMINI_API_KEY in Netlify environment variables).'
-      );
-      return;
-    }
     if (!pdfFile) {
       setFormError('Please upload the Question Paper PDF file.');
       return;
     }
     if (!answerKeyFile) {
-      setFormError('Please upload the Official Answer Key image (JPG/PNG).');
+      setFormError('Please upload the Official Answer Key image (JPG, PNG, or WebP).');
+      return;
+    }
+    if (pdfFile.size + answerKeyFile.size > MAX_PAPER_UPLOAD_BYTES) {
+      setFormError('The question paper and answer key must total 4 MB or less.');
       return;
     }
 
     setIsProcessing(true);
 
     try {
-      setProcessStage('1/3 Converting Question Paper PDF & Answer Key image...');
-      const [questionPaperBase64, answerKeyBase64] = await Promise.all([
-        readFileAsBase64(pdfFile),
-        readFileAsBase64(answerKeyFile),
-      ]);
-
       setProcessStage(
-        '2/3 Extracting Hindi/Bilingual MCQs & matching official keys with Gemini 3.5 Flash Lite...'
+        '1/2 Extracting Hindi/Bilingual MCQs & matching official keys with Gemini 3.5 Flash Lite...'
       );
-      const questions = await processPaperWithGemini({
-        apiKey: activeApiKey,
-        examTitle: trimmedTitle,
-        questionPaperBase64,
-        questionPaperMimeType: pdfFile.type || 'application/pdf',
-        answerKeyBase64,
-        answerKeyMimeType: answerKeyFile.type || 'image/jpeg',
-      });
+      const questions = await processPaperWithGemini(trimmedTitle, pdfFile, answerKeyFile);
 
       setProcessStage(
-        `3/3 Publishing ${questions.length} extracted questions to Firebase Firestore...`
+        `2/2 Publishing ${questions.length} extracted questions to Firebase Firestore...`
       );
 
       const saved = await publishTestToFirestore({
@@ -435,52 +389,9 @@ export function AdminPanel({
               </div>
             </div>
 
-            {/* Gemini API Key (Fallback saved in localStorage) */}
-            <div className="space-y-1.5">
-              <label
-                htmlFor="gemini-api-key-input"
-                className="block text-sm font-semibold text-slate-800"
-              >
-                Gemini API Key{' '}
-                <span className="font-normal text-slate-500">
-                  {hasEnvApiKey
-                    ? '(Optional — VITE_GEMINI_API_KEY active)'
-                    : '(Saved in localStorage)'}
-                </span>
-              </label>
-              <div className="relative">
-                <input
-                  id="gemini-api-key-input"
-                  type={showApiKey ? 'text' : 'password'}
-                  autoComplete="off"
-                  value={fallbackApiKey}
-                  onChange={(e) => handleApiKeyChange(e.target.value)}
-                  placeholder={
-                    hasEnvApiKey
-                      ? 'Using VITE_GEMINI_API_KEY from build environment'
-                      : 'AIzaSy...'
-                  }
-                  className="w-full pl-3.5 pr-11 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-700 focus:border-blue-700"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowApiKey((prev) => !prev)}
-                  aria-label={showApiKey ? 'Hide Gemini API key' : 'Show Gemini API key'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 rounded-md cursor-pointer"
-                >
-                  {showApiKey ? (
-                    <EyeOff className="w-4 h-4" aria-hidden="true" />
-                  ) : (
-                    <Eye className="w-4 h-4" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-              <p className="text-xs text-slate-500">
-                Calls Gemini 3.5 Flash Lite directly from the browser using{' '}
-                <span className="font-mono text-slate-700">VITE_GEMINI_API_KEY</span>{' '}
-                (with this input saved to <span className="font-mono text-slate-700">localStorage</span> as fallback).
-              </p>
-            </div>
+            <p className="text-xs text-slate-500">
+              The question paper and answer key can total up to 4 MB.
+            </p>
 
             {formError && (
               <div
