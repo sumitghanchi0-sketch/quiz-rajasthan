@@ -25,7 +25,7 @@ import {
 } from '../services/geminiClient';
 import { formatFileSize, readFileAsBase64 } from '../utils/fileHelpers';
 
-const ADMIN_PIN = '1234';
+const ADMIN_PIN = 'SUMIT@47GHANCHI$2006';
 
 interface AdminPanelProps {
   firestoreTests: MockTest[];
