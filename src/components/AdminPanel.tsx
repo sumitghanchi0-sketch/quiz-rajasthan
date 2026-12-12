@@ -6,7 +6,7 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
-  Lock,
+  LogOut,
   Play,
   Trash2,
   Upload,
@@ -25,29 +25,19 @@ import {
 } from '../services/geminiClient';
 import { formatFileSize, readFileAsBase64 } from '../utils/fileHelpers';
 
-const ADMIN_PIN = '2006';
-
 interface AdminPanelProps {
   firestoreTests: MockTest[];
-  isUnlocked: boolean;
-  onUnlock: () => void;
-  onLock: () => void;
+  onSignOut: () => void;
   onTestsChanged: () => Promise<void>;
   onStartTest: (test: MockTest) => void;
 }
 
 export function AdminPanel({
   firestoreTests,
-  isUnlocked,
-  onUnlock,
-  onLock,
+  onSignOut,
   onTestsChanged,
   onStartTest,
 }: AdminPanelProps) {
-  // PIN Gate state
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState<string | null>(null);
-
   // Processor Form state
   const hasEnvApiKey = Boolean(getEnvGeminiApiKey());
   const [fallbackApiKey, setFallbackApiKey] = useState<string>(() => {
@@ -87,17 +77,6 @@ export function AdminPanel({
     setAnswerKeyPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [answerKeyFile]);
-
-  const handlePinSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (pinInput.trim() === ADMIN_PIN) {
-      setPinError(null);
-      setPinInput('');
-      onUnlock();
-    } else {
-      setPinError('Incorrect PIN. Please enter the 4-digit Admin PIN.');
-    }
-  };
 
   const handleApiKeyChange = (value: string) => {
     setFallbackApiKey(value);
@@ -240,68 +219,6 @@ export function AdminPanel({
     }
   };
 
-  if (!isUnlocked) {
-    return (
-      <main className="max-w-md mx-auto px-4 py-16 sm:py-24">
-        <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
-          <div className="space-y-2">
-            <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700">
-              <Lock className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Admin Upload Mode
-            </h1>
-            <p className="text-sm text-slate-600">
-              Enter the 4-digit Admin PIN to process new RPSC/RSSB PYQ papers and
-              manage Firestore mock tests.
-            </p>
-          </div>
-
-          <form onSubmit={handlePinSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="admin-pin-input"
-                className="block text-sm font-semibold text-slate-800"
-              >
-                Admin PIN
-              </label>
-              <input
-                id="admin-pin-input"
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                autoComplete="off"
-                value={pinInput}
-                onChange={(e) => {
-                  setPinInput(e.target.value);
-                  if (pinError) setPinError(null);
-                }}
-                placeholder="Enter 4-digit PIN"
-                className="w-full px-3.5 py-2.5 text-base font-mono tracking-widest bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-700 focus:border-blue-700"
-              />
-              {pinError && (
-                <p role="alert" className="text-sm text-rose-700 font-medium">
-                  {pinError}
-                </p>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors cursor-pointer min-h-[44px]"
-            >
-              Unlock Admin Panel
-            </button>
-          </form>
-
-          <p className="text-xs text-slate-500 border-t border-slate-100 pt-4">
-            Protected with Admin PIN <span className="font-mono font-semibold text-slate-700">1234</span>.
-          </p>
-        </section>
-      </main>
-    );
-  }
-
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-10">
       {/* Admin Header */}
@@ -317,11 +234,11 @@ export function AdminPanel({
 
         <button
           type="button"
-          onClick={onLock}
+          onClick={onSignOut}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
         >
-          <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Lock Admin</span>
+          <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Sign out</span>
         </button>
       </div>
 
