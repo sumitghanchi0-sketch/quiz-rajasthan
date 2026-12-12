@@ -1,0 +1,6 @@
+{
+  "name": "QUIZ - Rajasthan Exam Prep",
+  "description": "RPSC and RSSB Previous Year Question (PYQ) mock test portal with Testbook-style exam interface and Gemini-powered PDF and answer key extraction.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
