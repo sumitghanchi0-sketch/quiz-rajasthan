@@ -19,3 +19,9 @@ View your app in AI Studio: https://ai.studio/apps/7ce107da-e976-49fb-a85a-3ad29
 3. Run the app:
    `npm run dev`
 
+## Admin Login
+
+The Admin Panel at `/admin` uses Netlify Identity. The first administrator needs an Identity invitation and the `admin` role. Once invited, open the email link on the published site to set a password, then sign in. Use **Forgot password?** on the sign-in page to change or reset the password by email.
+
+The admin session check controls access to the panel. Firestore access rules are configured separately and are not changed by this login.
+

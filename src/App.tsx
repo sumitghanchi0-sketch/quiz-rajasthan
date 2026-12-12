@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AdminAccess, isAdminLocation } from './components/AdminAccess';
 import { AdminPanel } from './components/AdminPanel';
 import { MockTestRunner } from './components/MockTestRunner';
 import { ResultScreen } from './components/ResultScreen';
@@ -11,7 +12,7 @@ import type { ExamResult, MockTest } from './types/quiz';
 type ActiveView = 'student' | 'admin' | 'exam' | 'result';
 
 export default function App() {
-  const [view, setView] = useState<ActiveView>('student');
+  const [view, setView] = useState<ActiveView>(() => isAdminLocation() ? 'admin' : 'student');
   const [firestoreTests, setFirestoreTests] = useState<MockTest[]>([]);
   const [firestoreStatus, setFirestoreStatus] = useState<
     'loading' | 'connected' | 'empty' | 'error'
@@ -20,7 +21,6 @@ export default function App() {
     undefined
   );
 
-  const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
   const [activeTest, setActiveTest] = useState<MockTest | null>(null);
   const [examResult, setExamResult] = useState<ExamResult | null>(null);
   const [examAttemptKey, setExamAttemptKey] = useState(0);
@@ -38,6 +38,12 @@ export default function App() {
     void loadTests();
   }, [loadTests]);
 
+  useEffect(() => {
+    const handlePopState = () => setView(isAdminLocation() ? 'admin' : 'student');
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   const availableTests = useMemo(() => {
     return firestoreTests.length > 0 ? firestoreTests : SAMPLE_TESTS;
   }, [firestoreTests]);
@@ -45,7 +51,7 @@ export default function App() {
   // Support ?autostart=1 for direct exam entry during automated checks
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1' && !activeTest && availableTests.length > 0) {
+    if (!isAdminLocation() && params.get('autostart') === '1' && !activeTest && availableTests.length > 0) {
       setActiveTest(availableTests[0]);
       setExamResult(null);
       setView('exam');
@@ -53,6 +59,7 @@ export default function App() {
   }, [activeTest, availableTests]);
 
   const handleStartTest = (test: MockTest) => {
+    if (isAdminLocation()) window.history.pushState(null, '', '/');
     setActiveTest(test);
     setExamResult(null);
     setExamAttemptKey((k) => k + 1);
@@ -61,6 +68,7 @@ export default function App() {
   };
 
   const handleNavigateStudent = (sectionId?: string) => {
+    if (isAdminLocation()) window.history.pushState(null, '', '/');
     setView('student');
     if (sectionId) {
       window.setTimeout(() => {
@@ -73,6 +81,7 @@ export default function App() {
   };
 
   const handleNavigateAdmin = () => {
+    if (!isAdminLocation()) window.history.pushState(null, '', '/admin');
     setView('admin');
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
@@ -137,14 +146,16 @@ export default function App() {
         )}
 
         {view === 'admin' && (
-          <AdminPanel
-            firestoreTests={firestoreTests}
-            isUnlocked={isAdminUnlocked}
-            onUnlock={() => setIsAdminUnlocked(true)}
-            onLock={() => setIsAdminUnlocked(false)}
-            onTestsChanged={loadTests}
-            onStartTest={handleStartTest}
-          />
+          <AdminAccess>
+            {(signOut) => (
+              <AdminPanel
+                firestoreTests={firestoreTests}
+                onSignOut={signOut}
+                onTestsChanged={loadTests}
+                onStartTest={handleStartTest}
+              />
+            )}
+          </AdminAccess>
         )}
       </div>
 
